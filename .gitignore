@@ -1,0 +1,39 @@
+.claude/
+
+# macOS
+.DS_Store
+
+# Editors / IDEs
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
+
+# Go build artifacts
+/bin/
+/build/
+/dist/
+*.exe
+*.exe~
+*.dll
+*.so
+*.dylib
+*.a
+*.o
+*.test
+*.out
+
+# Go workspace
+/go.work
+/go.work.sum
+
+# Coverage
+cover.out
+coverage.out
+*.coverprofile
+
+# Dependency / tools caches
+/vendor/
+.golangci.yml
+
