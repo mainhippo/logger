@@ -32,6 +32,20 @@ var otelLogsShutdownState atomic.Int32
 
 var otelLoggerProvider atomic.Pointer[sdklog.LoggerProvider]
 
+func resolveLogsBatchTimeout(cfg OTelConfig) time.Duration {
+	if cfg.LogsBatchTimeout > 0 {
+		return cfg.LogsBatchTimeout
+	}
+	return otelLogsBatchTimeout
+}
+
+func resolveLogsBatchExportTimeout(cfg OTelConfig) time.Duration {
+	if cfg.LogsBatchExportTimeout > 0 {
+		return cfg.LogsBatchExportTimeout
+	}
+	return otelLogsBatchExportTimeout
+}
+
 func initOTelLogs(cfg OTelConfig) (acquired bool) {
 	if !cfg.Enabled || !cfg.ExportLogs {
 		return false
@@ -123,14 +137,27 @@ func newOTelLoggerProvider(cfg OTelConfig) (*sdklog.LoggerProvider, error) {
 		return nil, err
 	}
 
-	processor := sdklog.NewBatchProcessor(
-		exporter,
-		sdklog.WithExportInterval(otelLogsBatchTimeout),
-		sdklog.WithExportTimeout(otelLogsBatchExportTimeout),
-		sdklog.WithMaxQueueSize(otelLogsMaxQueueSize),
-		sdklog.WithExportMaxBatchSize(otelLogsExportMaxBatchSize),
-		sdklog.WithExportBufferSize(otelLogsExportBufferSize),
-	)
+	processorType := cfg.LogsProcessor
+	if !processorType.valid() {
+		processorType = OTelLogsProcessorBatch
+	}
+
+	var processor sdklog.Processor
+	switch processorType {
+	case OTelLogsProcessorSimple:
+		processor = sdklog.NewSimpleProcessor(exporter)
+	case OTelLogsProcessorBatch:
+		fallthrough
+	default:
+		processor = sdklog.NewBatchProcessor(
+			exporter,
+			sdklog.WithExportInterval(resolveLogsBatchTimeout(cfg)),
+			sdklog.WithExportTimeout(resolveLogsBatchExportTimeout(cfg)),
+			sdklog.WithMaxQueueSize(otelLogsMaxQueueSize),
+			sdklog.WithExportMaxBatchSize(otelLogsExportMaxBatchSize),
+			sdklog.WithExportBufferSize(otelLogsExportBufferSize),
+		)
+	}
 
 	lp := sdklog.NewLoggerProvider(
 		sdklog.WithProcessor(processor),

@@ -37,3 +37,4 @@ coverage.out
 /vendor/
 .golangci.yml
 
+.gocache

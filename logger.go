@@ -15,14 +15,15 @@ type Logger struct {
 }
 
 type core struct {
-	writer           io.Writer
-	format           Format
-	loc              *time.Location
-	producer         any
-	otelServiceName  string
-	otelAcquired     bool
-	otelLogsAcquired bool
-	closed           atomic.Bool
+	writer            io.Writer
+	format            Format
+	loc               *time.Location
+	producer          any
+	otelServiceName   string
+	otelAcquired      bool
+	otelLogsAcquired  bool
+	fatalFlushTimeout time.Duration
+	closed            atomic.Bool
 
 	mu    sync.Mutex
 	level atomic.Int32
@@ -34,13 +35,14 @@ func New(cfg Config) *Logger {
 	logsAcquired := initOTelLogs(cfg.OTel)
 
 	c := &core{
-		writer:           cfg.Writer,
-		format:           cfg.Format,
-		loc:              cfg.TimeLocation,
-		producer:         cfg.Producer,
-		otelServiceName:  cfg.OTel.ServiceName,
-		otelAcquired:     acquired,
-		otelLogsAcquired: logsAcquired,
+		writer:            cfg.Writer,
+		format:            cfg.Format,
+		loc:               cfg.TimeLocation,
+		producer:          cfg.Producer,
+		otelServiceName:   cfg.OTel.ServiceName,
+		otelAcquired:      acquired,
+		otelLogsAcquired:  logsAcquired,
+		fatalFlushTimeout: cfg.OTel.FatalFlushTimeout,
 	}
 	c.level.Store(int32(cfg.Level))
 
@@ -114,6 +116,7 @@ func (l *Logger) Warn(msg string)  { l.log(context.Background(), LevelWarn, msg,
 func (l *Logger) Error(msg string) { l.log(context.Background(), LevelError, msg, false) }
 func (l *Logger) Fatal(msg string) {
 	l.log(context.Background(), LevelFatal, msg, true)
+	l.fatalFlush()
 	exitFunc(1)
 }
 
@@ -124,6 +127,7 @@ func (l *Logger) WarnCtx(ctx context.Context, msg string)  { l.log(ctx, LevelWar
 func (l *Logger) ErrorCtx(ctx context.Context, msg string) { l.log(ctx, LevelError, msg, false) }
 func (l *Logger) FatalCtx(ctx context.Context, msg string) {
 	l.log(ctx, LevelFatal, msg, true)
+	l.fatalFlush()
 	exitFunc(1)
 }
 
@@ -146,6 +150,19 @@ func (l *Logger) Close(ctx context.Context) error {
 		tracesErr = shutdownOTel(ctx)
 	}
 	return errors.Join(logsErr, tracesErr)
+}
+
+func (l *Logger) fatalFlush() {
+	if l == nil || l.c == nil {
+		return
+	}
+	timeout := l.c.fatalFlushTimeout
+	if timeout <= 0 {
+		return
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), timeout)
+	defer cancel()
+	_ = l.Close(ctx)
 }
 
 func (l *Logger) log(ctx context.Context, level Level, msg string, force bool) {

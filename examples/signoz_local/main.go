@@ -13,12 +13,15 @@ func main() {
 		Format:   logger.FormatText,
 		Producer: "examples/signoz_local",
 		OTel: logger.OTelConfig{
-			Enabled:      true,
-			ExportTraces: true,
-			ExportLogs:   true,
-			Endpoint:     "http://localhost:4318",
-			ServiceName:  "go-logger-examples",
-			HostName:     "localhost",
+			Enabled:            true,
+			ExportTraces:       true,
+			ExportLogs:         true,
+			Endpoint:           "http://localhost:4318",
+			ServiceName:        "go-logger-examples",
+			HostName:           "localhost",
+			TracesBatchTimeout: 1 * time.Second,
+			LogsBatchTimeout:   1 * time.Second,
+			FatalFlushTimeout:  2 * time.Second,
 		},
 	}
 

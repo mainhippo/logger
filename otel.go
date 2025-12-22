@@ -23,6 +23,8 @@ var (
 	otelHTTPClientTimeout  = 3 * time.Second
 	otelBatchTimeout       = 5 * time.Second
 	otelBatchExportTimeout = 3 * time.Second
+	otelMaxQueueSize       = 2048
+	otelMaxExportBatchSize = 512
 )
 
 var otelInitState atomic.Int32
@@ -31,6 +33,34 @@ var otelRefCount atomic.Int32
 
 var otelTracerProvider atomic.Pointer[sdktrace.TracerProvider]
 var otelShutdownState atomic.Int32
+
+func resolveTracesBatchTimeout(cfg OTelConfig) time.Duration {
+	if cfg.TracesBatchTimeout > 0 {
+		return cfg.TracesBatchTimeout
+	}
+	return otelBatchTimeout
+}
+
+func resolveTracesBatchExportTimeout(cfg OTelConfig) time.Duration {
+	if cfg.TracesBatchExportTimeout > 0 {
+		return cfg.TracesBatchExportTimeout
+	}
+	return otelBatchExportTimeout
+}
+
+func resolveTracesMaxQueueSize(cfg OTelConfig) int {
+	if cfg.TracesMaxQueueSize > 0 {
+		return cfg.TracesMaxQueueSize
+	}
+	return otelMaxQueueSize
+}
+
+func resolveTracesMaxExportBatchSize(cfg OTelConfig) int {
+	if cfg.TracesMaxExportBatchSize > 0 {
+		return cfg.TracesMaxExportBatchSize
+	}
+	return otelMaxExportBatchSize
+}
 
 func initOTel(cfg OTelConfig) (acquired bool) {
 	if !cfg.Enabled || !cfg.ExportTraces {
@@ -100,7 +130,9 @@ func shutdownOTel(ctx context.Context) error {
 		return nil
 	}
 
-	err := tp.Shutdown(ctx)
+	flushErr := tp.ForceFlush(ctx)
+	shutdownErr := tp.Shutdown(ctx)
+	err := errors.Join(flushErr, shutdownErr)
 	otelTracerProvider.Store(nil)
 	otel.SetTracerProvider(trace.NewNoopTracerProvider())
 	otelShutdownState.Store(0)
@@ -120,12 +152,34 @@ func newOTelTracerProvider(cfg OTelConfig) (*sdktrace.TracerProvider, error) {
 		return nil, err
 	}
 
-	tp := sdktrace.NewTracerProvider(
-		sdktrace.WithBatcher(
+	processorType := cfg.TracesProcessor
+	if !processorType.valid() {
+		processorType = OTelTracesProcessorBatch
+	}
+
+	var processor sdktrace.SpanProcessor
+	switch processorType {
+	case OTelTracesProcessorSimple:
+		processor = sdktrace.NewSimpleSpanProcessor(exporter)
+	case OTelTracesProcessorBatch:
+		fallthrough
+	default:
+		queueSize := resolveTracesMaxQueueSize(cfg)
+		batchSize := resolveTracesMaxExportBatchSize(cfg)
+		if batchSize > queueSize {
+			batchSize = queueSize
+		}
+		processor = sdktrace.NewBatchSpanProcessor(
 			exporter,
-			sdktrace.WithBatchTimeout(otelBatchTimeout),
-			sdktrace.WithExportTimeout(otelBatchExportTimeout),
-		),
+			sdktrace.WithBatchTimeout(resolveTracesBatchTimeout(cfg)),
+			sdktrace.WithExportTimeout(resolveTracesBatchExportTimeout(cfg)),
+			sdktrace.WithMaxQueueSize(queueSize),
+			sdktrace.WithMaxExportBatchSize(batchSize),
+		)
+	}
+
+	tp := sdktrace.NewTracerProvider(
+		sdktrace.WithSpanProcessor(processor),
 		sdktrace.WithResource(r),
 	)
 

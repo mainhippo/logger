@@ -124,6 +124,8 @@ defer span.End()
 l.InfoCtx(ctx, "request started")
 ```
 
+Use `OTel.TracesProcessor` to switch between `BATCH` (default) and `SIMPLE` export.
+
 ### Logs export (experimental)
 
 When `ExportLogs=true`, logs are exported best-effort via the OTel Logs SDK.
@@ -145,6 +147,8 @@ defer cancel()
 _ = l.Close(ctx)
 ```
 
+If you use `Fatal` and need a best-effort flush before `os.Exit(1)`, set `OTel.FatalFlushTimeout` in `Config`.
+
 ## Examples
 
 See `./examples`:
@@ -152,9 +156,23 @@ See `./examples`:
 - `examples/spans_text`
 - `examples/spans_json`
 - `examples/signoz_local` (traces + logs)
+- `examples/signoz_logs_simple` (logs, simple processor)
+- `examples/signoz_logs_batch` (logs, batch processor)
+- `examples/signoz_logs_fatal_flush` (logs, batch + fatal flush)
+- `examples/signoz_simple_full` (logs + traces, simple processors)
+- `examples/signoz_traces_simple` (traces, simple processor)
+- `examples/signoz_traces_fatal_flush` (traces, batch + fatal flush)
 
 ## License
 
 Licensed under the Apache License, Version 2.0. See [`LICENSE`](./LICENSE).
 
+## What's new in v0.4.0
 
+- OpenTelemetry **Logs** export via **OTLP/HTTP** (feature-flagged and experimental in the OTel Go SDK, implemented as best-effort).
+- Logs are exported **after** a successful stdout write (stdout remains the primary and reliable sink).
+- `OTel.ExportLogs` flag and logs processor settings (`OTel.LogsProcessor`, `OTel.LogsBatchTimeout`, `OTel.LogsBatchExportTimeout`).
+- Trace correlation for exported logs via `context.Context` (TraceID/SpanID/TraceFlags when an active span is present).
+- Anti-recursion guard to prevent re-entrant logging during export.
+- `Close(ctx)` now shuts down both traces and logs providers (best-effort, respects ctx deadline/cancel), plus best-effort fatal flush via `OTel.FatalFlushTimeout`.
+- New SigNoz examples for logs/traces and extended test coverage for never-panic/never-hang semantics.

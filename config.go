@@ -17,13 +17,22 @@ type Config struct {
 }
 
 type OTelConfig struct {
-	Enabled      bool
-	Endpoint     string
-	Headers      map[string]string
-	ServiceName  string
-	HostName     string
-	ExportTraces bool
-	ExportLogs   bool
+	Enabled                  bool
+	Endpoint                 string
+	Headers                  map[string]string
+	ServiceName              string
+	HostName                 string
+	ExportTraces             bool
+	ExportLogs               bool
+	TracesProcessor          OTelTracesProcessor
+	TracesBatchTimeout       time.Duration
+	TracesBatchExportTimeout time.Duration
+	TracesMaxQueueSize       int
+	TracesMaxExportBatchSize int
+	LogsProcessor            OTelLogsProcessor
+	LogsBatchTimeout         time.Duration
+	LogsBatchExportTimeout   time.Duration
+	FatalFlushTimeout        time.Duration
 }
 
 func normalizeConfig(cfg Config) Config {
@@ -38,6 +47,27 @@ func normalizeConfig(cfg Config) Config {
 	}
 	if !cfg.Format.valid() {
 		cfg.Format = FormatText
+	}
+	if !cfg.OTel.TracesProcessor.valid() {
+		cfg.OTel.TracesProcessor = OTelTracesProcessorBatch
+	}
+	if cfg.OTel.TracesBatchTimeout < 0 {
+		cfg.OTel.TracesBatchTimeout = 0
+	}
+	if cfg.OTel.TracesBatchExportTimeout < 0 {
+		cfg.OTel.TracesBatchExportTimeout = 0
+	}
+	if cfg.OTel.TracesMaxQueueSize < 0 {
+		cfg.OTel.TracesMaxQueueSize = 0
+	}
+	if cfg.OTel.TracesMaxExportBatchSize < 0 {
+		cfg.OTel.TracesMaxExportBatchSize = 0
+	}
+	if !cfg.OTel.LogsProcessor.valid() {
+		cfg.OTel.LogsProcessor = OTelLogsProcessorBatch
+	}
+	if cfg.OTel.FatalFlushTimeout < 0 {
+		cfg.OTel.FatalFlushTimeout = 0
 	}
 	if cfg.OTel.Enabled {
 		cfg.OTel.Endpoint = strings.TrimSpace(cfg.OTel.Endpoint)
